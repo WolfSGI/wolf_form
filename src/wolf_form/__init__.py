@@ -15,6 +15,7 @@ class trigger:
     title: str
     order: int = 0
 
+    @classmethod
     def find(self, component):
          return sorted(
              tuple(super().find(component)),
@@ -31,13 +32,14 @@ class Form(ABC, APIView):
         self.buttons = []
 
         for ann, func in trigger.find(self):
-            self.triggers[(ann["name"], self.button_name] = func
+            self.triggers[(ann["name"], self.button_name)] = func
             self.buttons.append(
                 deform.form.Button(
                     value=self.button_name,
                     name=ann["name"],
                     title=ann["title"]
                 )
+            )
 
     def get_initial_data(self, request, *, context=None):
         return {}
