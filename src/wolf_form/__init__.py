@@ -1,30 +1,42 @@
+"""Wolf Form
+"""
+
+from abc import ABC, abstractmethod
+from typing import Mapping
+
 import deform
 import colander
-from abc import ABC, abstractmethod
 from fct_annotate import annotation
 from kettu.datastructures import Data
 from kettu.exceptions import HTTPError
 from wolf.rendering.resources import NeededResources
 from wolf.abc.resolvers import APIView
 from wolf.app.render import html, renderer
+from wolf.abc.request import RequestProtocol
+from wolf.abc.response import ResponseProtocol
 
 
-@annotation('form_trigger')
+@annotation('form_button')
 class trigger:
+    """Form Trigger, defining form actions to use as deform buttons.
+    """
     name: str
     title: str
     order: int = 0
 
     @classmethod
-    def find(self, component):
-         return sorted(
-             tuple(super().find(component)),
-             key=lambda x: (x[0]["order"], x[0]["name"])
-         )
+    def find(cls, component):
+        """Find decorated methods ordered by `order`.
+        """
+        return sorted(
+            tuple(super().find(component)),
+            key=lambda x: (x[0]["order"], x[0]["name"])
+        )
 
 
 class Form(ABC, APIView):
-
+    """Form View using the trigger decorator to define form actions.
+    """
     button_name = "__trigger__"
 
     def __init__(self):
@@ -41,14 +53,43 @@ class Form(ABC, APIView):
                 )
             )
 
-    def get_initial_data(self, request, *, context=None):
+    def get_initial_data(
+            self,
+            request: RequestProtocol,
+            *, context=None
+    ) -> Mapping:
+        """Returns a mapping containing the initial form data.
+        """
         return {}
 
     @abstractmethod
-    def get_schema(self, request, *, context=None) -> colander.Schema:
-        pass
+    def get_schema(
+            self,
+            request: RequestProtocol,
+            *, context=None
+    ) -> colander.Schema:
+        """Colander schema on which the form is based.
 
-    def get_form(self, request, *, context=None) -> deform.form.Form:
+        The returned schema doesn't need to be bound. The binding of the
+        schema is done in the `get_form` method.
+        """
+
+    def get_form(
+            self,
+            request: RequestProtocol,
+            *, context=None
+    ) -> deform.form.Form:
+        """Deform Form object used to render the actual form view.
+
+        This method binds the Colander schema returned by `get_schema`
+        using `request` and `context`.
+
+        The form is populated by a deserialization of the mapping
+        of the initial data fetched through `get_initial_data`.
+
+        The necessary deform resources are then fed to the
+        `NeededResources` service thanks to `include_resources`.
+        """
         schema = self.get_schema(request, context=context).bind(
             request=request, context=context
         )
@@ -60,7 +101,12 @@ class Form(ABC, APIView):
         self.include_resources(request, form)
         return form
 
-    def include_resources(self, request, form):
+    def include_resources(
+            self,
+            request: RequestProtocol,
+            form: deform.form.Form) -> None:
+        """Include the resources needed by the form widgets.
+        """
         needed = request.get(NeededResources, default=None)
         if needed is not None:
             for rtype, resources in form.get_widget_resources().items():
@@ -69,17 +115,28 @@ class Form(ABC, APIView):
 
     @html
     @renderer
-    def GET(self, request, *, context=None):
+    def GET(
+            self,
+            request: RequestProtocol,
+            *, context=None
+    ) -> str:
+        """Initial rendering of the form.
+        """
         form = self.get_form(request, context=context)
         return form.render()
 
     @html
     @renderer
-    def POST(self, request, *, context=None):
+    def POST(
+            self,
+            request: RequestProtocol,
+            *, context=None
+    ) -> str | ResponseProtocol:
+        """Handling of the form submission through the POST method.
+        """
         data = request.get(Data)
-        for trigger in self.triggers:
-            if trigger in data.form:
-                action = self.triggers[trigger]
+        for trigger_field, action in self.triggers.items():
+            if trigger_field in data.form:
                 try:
                     return action(request, data.form, context=context)
                 except deform.exception.ValidationFailure as e:
