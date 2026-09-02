@@ -9,7 +9,7 @@ import colander
 from fct_annotate import annotation
 from kettu.datastructures import Data
 from kettu.exceptions import HTTPError
-from wolf.rendering.resources import NeededResources
+from wolf.app.render.html import BoundResources
 from wolf.abc.resolvers import APIView
 from wolf.app.render import html, renderer
 from wolf.abc.request import RequestProtocol
@@ -107,7 +107,7 @@ class Form(ABC, APIView):
             form: deform.form.Form) -> None:
         """Include the resources needed by the form widgets.
         """
-        needed = request.get(NeededResources, default=None)
+        needed = request.get(BoundResources, default=None)
         if needed is not None:
             for rtype, resources in form.get_widget_resources().items():
                 for resource in resources:
