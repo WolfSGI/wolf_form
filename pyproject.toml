@@ -13,8 +13,8 @@ classifiers = ["License :: OSI Approved :: MIT License"]
 dependencies = [
   "deform",
   "colander",
-  "fct_annotate",
-  "html_resources",
+  "fct_annotate >= 0.3",
+  "html_resources >= 0.1",
   "wolf",
 ]
 
