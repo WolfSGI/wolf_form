@@ -50,7 +50,7 @@ class Form(ABC, APIView):
         self.buttons = []
 
         for ann, func in trigger.find(self):
-            self.triggers[(ann["name"], self.button_name)] = func
+            self.triggers[ann["name"]] = func
             self.buttons.append(
                 deform.form.Button(
                     value=self.button_name,
@@ -58,6 +58,14 @@ class Form(ABC, APIView):
                     title=ann["title"]
                 )
             )
+
+    def find_action(self, data):
+        """The action of the submitted button, or None.
+        """
+        for name, value in data:
+            if value == self.button_name and name in self.triggers:
+                return self.triggers[name]
+        return None
 
     def is_protected(self, request: RequestProtocol) -> bool:
         return self.csrf and CSRFToken in request.services.registry
@@ -169,16 +177,15 @@ class Form(ABC, APIView):
 
         The CSRF token is checked before the action, whatever it does.
         """
-        data = request.get(Data)
-        for trigger_field, action in self.triggers.items():
-            if trigger_field in data.form:
-                if self.is_protected(request):
-                    token = dict(data.form).get("csrf_token", "")
-                    if not request.get(CSRFToken).verify(token):
-                        return self.render_expired(
-                            request, data.form, context=context)
-                try:
-                    return action(request, data.form, context=context)
-                except deform.exception.ValidationFailure as e:
-                    return e.render()
-        raise HTTPError(400)
+        data = request.get(Data).form or []
+        if (action := self.find_action(data)) is None:
+            raise HTTPError(400)
+        if self.is_protected(request):
+            token = next(
+                (value for name, value in data if name == "csrf_token"), "")
+            if not request.get(CSRFToken).verify(token):
+                return self.render_expired(request, data, context=context)
+        try:
+            return action(request, data, context=context)
+        except deform.exception.ValidationFailure as e:
+            return e.render()

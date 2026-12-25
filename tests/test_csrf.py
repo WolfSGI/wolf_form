@@ -114,6 +114,16 @@ def test_missing(client):
     assert response.form.submit("save").json == {"name": "Bob"}
 
 
+def test_multipart(client):
+    token = client.get("/").form["csrf_token"].value
+    data = {"save": "__trigger__", "name": "Bob"}
+    files = [("doc", "a.txt", b"text")]
+    client.post("/", data, upload_files=files).mustcontain(EXPIRED)
+    data["csrf_token"] = token
+    response = client.post("/", data, upload_files=files)
+    assert response.json == {"name": "Bob"}
+
+
 @pytest.mark.parametrize("alter", (
     lambda token: ("1" if token[0] == "0" else "0") + token[1:],
     lambda token: token[:-1],
