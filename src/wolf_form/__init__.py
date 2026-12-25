@@ -14,7 +14,7 @@ from wolf.resolvers import APIView
 from wolf.rendering import html, renderer
 from wolf.abc.request import RequestProtocol
 from wolf.abc.response import ResponseProtocol
-from wolf_form.csrf import CSRFNode, CSRFToken, TOTPCSRF
+from wolf_form.csrf import MESSAGE, CSRFNode, CSRFToken, TOTPCSRF
 
 
 __all__ = ["Form", "trigger", "TOTPCSRF"]
@@ -58,6 +58,9 @@ class Form(ABC, APIView):
                     title=ann["title"]
                 )
             )
+
+    def is_protected(self, request: RequestProtocol) -> bool:
+        return self.csrf and CSRFToken in request.services.registry
 
     def get_initial_data(
             self,
@@ -105,7 +108,7 @@ class Form(ABC, APIView):
         initial_data = self.get_initial_data(request, context=context)
         if initial_data:
             appstruct = schema.deserialize(initial_data)
-        if self.csrf and CSRFToken in request.services.registry:
+        if self.is_protected(request):
             # After the initial data, which have no token.
             schema.add(CSRFNode(name="csrf_token").bind(
                 request=request, context=context))
@@ -139,6 +142,22 @@ class Form(ABC, APIView):
         form = self.get_form(request, context=context)
         return form.render()
 
+    def render_expired(
+            self,
+            request: RequestProtocol,
+            data,
+            *, context=None
+    ) -> str:
+        """Display the form again, with what was typed and a fresh token.
+        """
+        form = self.get_form(request, context=context)
+        try:
+            form.validate(data)
+        except deform.exception.ValidationFailure:
+            pass  # The fields show their own errors.
+        form.error = colander.Invalid(form.schema, MESSAGE)
+        return form.render()
+
     @html
     @renderer
     def POST(
@@ -147,10 +166,17 @@ class Form(ABC, APIView):
             *, context=None
     ) -> str | ResponseProtocol:
         """Handling of the form submission through the POST method.
+
+        The CSRF token is checked before the action, whatever it does.
         """
         data = request.get(Data)
         for trigger_field, action in self.triggers.items():
             if trigger_field in data.form:
+                if self.is_protected(request):
+                    token = dict(data.form).get("csrf_token", "")
+                    if not request.get(CSRFToken).verify(token):
+                        return self.render_expired(
+                            request, data.form, context=context)
                 try:
                     return action(request, data.form, context=context)
                 except deform.exception.ValidationFailure as e:

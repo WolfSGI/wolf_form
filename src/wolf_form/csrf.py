@@ -11,13 +11,12 @@ needs, and all its forms are protected::
 
 A form that doesn't need it says so with `csrf = False`.
 
-The token is checked by `form.validate(data)`: an action that doesn't validate
-its data is not protected.
+The token is checked by `Form.POST`, before any action. `form.validate` alone
+doesn't check it.
 """
 
 import time
 from dataclasses import dataclass, field
-from html import escape
 from hmac import compare_digest, digest
 
 import colander
@@ -87,17 +86,6 @@ def deferred_csrf_value(node, kw):
     return kw["request"].get(CSRFToken).get()
 
 
-@colander.deferred
-def deferred_csrf_validator(node, kw):
-    csrf = kw["request"].get(CSRFToken)
-
-    def csrf_validate(node, value):
-        if not csrf.verify(value):
-            raise colander.Invalid(node, MESSAGE)
-
-    return csrf_validate
-
-
 class CSRFWidget(deform.widget.HiddenWidget):
     """Always render a fresh token, even when the form is displayed again
     after an error: the one that was submitted may have expired.
@@ -105,21 +93,14 @@ class CSRFWidget(deform.widget.HiddenWidget):
 
     def serialize(self, field, cstruct, **kw):
         token = field.schema.bindings["request"].get(CSRFToken).get()
-        html = super().serialize(field, token, **kw)
-        if field.error:
-            # deform doesn't show the errors of the hidden fields.
-            html = f'<p class="text-danger">{escape(field.errormsg)}</p>{html}'
-        return html
+        return super().serialize(field, token, **kw)
 
 
 class CSRFNode(colander.SchemaNode):
     schema_type = colander.String
     widget = CSRFWidget()
     default = deferred_csrf_value
-    validator = deferred_csrf_validator
-    missing_msg = MESSAGE
 
     def deserialize(self, cstruct=colander.null):
-        super().deserialize(cstruct)
-        # Checked, and of no use for the action.
+        # Already checked, and of no use for the action.
         return colander.drop

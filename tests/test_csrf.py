@@ -49,6 +49,10 @@ class Hello(Form):
         appstruct = self.get_form(request, context=context).validate(data)
         return Response.json(appstruct)
 
+    @trigger(name="delete", title="Delete")
+    def delete(self, request, data, *, context=None):
+        return Response.json("deleted")
+
 
 class Open(Hello):
     csrf = False
@@ -143,6 +147,23 @@ def test_another_http_session(app, client):
     assert form["csrf_token"].value != token
     form["csrf_token"] = token
     form.submit("save").mustcontain(EXPIRED)
+
+
+def test_action_without_validation(app, client):
+    form = client.get("/").form
+    assert form.submit("delete").json == "deleted"
+
+    foreign = TestApp(app).get("/").form["csrf_token"].value
+    for token in ({}, {"csrf_token": foreign}):
+        response = client.post(
+            "/", {"delete": "__trigger__", "name": "Alice", **token})
+        response.mustcontain(EXPIRED, no="deleted")
+        assert response.form["name"].value == "Alice"
+        assert response.form.submit("delete").json == "deleted"
+
+
+def test_action_without_validation_nor_csrf(client):
+    client.post("/open", {"delete": "__trigger__"}).mustcontain("deleted")
 
 
 def test_no_cookie(app, client):
