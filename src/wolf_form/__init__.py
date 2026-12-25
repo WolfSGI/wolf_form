@@ -14,6 +14,10 @@ from wolf.resolvers import APIView
 from wolf.rendering import html, renderer
 from wolf.abc.request import RequestProtocol
 from wolf.abc.response import ResponseProtocol
+from wolf_form.csrf import CSRFNode, CSRFToken, TOTPCSRF
+
+
+__all__ = ["Form", "trigger", "TOTPCSRF"]
 
 
 @annotation('form_button')
@@ -38,6 +42,8 @@ class Form(ABC, APIView):
     """Form View using the trigger decorator to define form actions.
     """
     button_name = "__trigger__"
+    # Only if `TOTPCSRF` is installed: see `wolf_form.csrf`.
+    csrf = True
 
     def __init__(self):
         self.triggers = {}
@@ -89,14 +95,22 @@ class Form(ABC, APIView):
 
         The necessary deform resources are then fed to the
         `NeededResources` service thanks to `include_resources`.
+
+        The CSRF token is added to the bound schema, if `TOTPCSRF` is
+        installed.
         """
         schema = self.get_schema(request, context=context).bind(
             request=request, context=context
         )
-        form = deform.form.Form(schema, buttons=self.buttons)
         initial_data = self.get_initial_data(request, context=context)
         if initial_data:
             appstruct = schema.deserialize(initial_data)
+        if self.csrf and CSRFToken in request.services.registry:
+            # After the initial data, which have no token.
+            schema.add(CSRFNode(name="csrf_token").bind(
+                request=request, context=context))
+        form = deform.form.Form(schema, buttons=self.buttons)
+        if initial_data:
             form.set_appstruct(appstruct)
         self.include_resources(request, form)
         return form

@@ -15,6 +15,7 @@ dependencies = [
   "colander",
   "fct_annotate >= 0.3",
   "html_resources >= 0.1",
+  "http_session >= 0.4",
   "wolf",
 ]
 
