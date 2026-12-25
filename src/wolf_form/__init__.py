@@ -10,7 +10,7 @@ from fct_annotate import annotation
 from kettu.datastructures import Data
 from kettu.exceptions import HTTPError
 from wolf.app.render.html import BoundResources
-from wolf.abc.resolvers import APIView
+from wolf.resolvers import APIView
 from wolf.app.render import html, renderer
 from wolf.abc.request import RequestProtocol
 from wolf.abc.response import ResponseProtocol
